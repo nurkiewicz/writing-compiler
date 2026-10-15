@@ -92,7 +92,7 @@ func compile(expr expression) (*ir.Module, error) {
 	printf.Sig.Variadic = true
 
 	main := module.NewFunc("main", types.I32)
-	entry := main.NewBlock("")
+	entry := main.NewBlock("main-block")
 	left := constant.NewInt(types.I32, int64(expr.left))
 	right := constant.NewInt(types.I32, int64(expr.right))
 
