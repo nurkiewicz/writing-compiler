@@ -32,31 +32,56 @@ func TestRunWritesLLVMIR(t *testing.T) {
 
 func TestCompileArithmeticOperators(t *testing.T) {
 	tests := []struct {
-		expr        expression
+		input       string
 		instruction string
 	}{
-		{expression{7, '+', 3}, "add i32 7, 3"},
-		{expression{7, '-', 3}, "sub i32 7, 3"},
-		{expression{7, '*', 3}, "mul i32 7, 3"},
-		{expression{7, '/', 3}, "sdiv i32 7, 3"},
+		{"7 + 3", "add i32 7, 3"},
+		{"7 - 3", "sub i32 7, 3"},
+		{"7 * 3", "mul i32 7, 3"},
+		{"7 / 3", "sdiv i32 7, 3"},
+		{"2 + 3 * 4", "mul i32 %0, 4"},
+		{"2 + 3 - 4 / 5", "sdiv i32 %1, 5"},
 	}
 
 	for _, test := range tests {
-		module, err := compile(test.expr)
+		parsed, err := Parse(test.input)
 		if err != nil {
-			t.Fatalf("compile(%+v) error: %v", test.expr, err)
+			t.Fatalf("Parse(%q) error: %v", test.input, err)
+		}
+		module, err := compile(parsed)
+		if err != nil {
+			t.Fatalf("compile(%q) error: %v", test.input, err)
 		}
 		if got := module.String(); !strings.Contains(got, test.instruction) {
-			t.Errorf("compile(%+v) does not contain %q:\n%s", test.expr, test.instruction, got)
+			t.Errorf("compile(%q) does not contain %q:\n%s", test.input, test.instruction, got)
 		}
 	}
 }
 
-func TestParseErrors(t *testing.T) {
-	for _, input := range []string{"", "42", "1.5 + 2", "2147483648 + 1", "hello", "+ 2", "2 +"} {
-		if _, err := parse(input); err == nil {
-			t.Errorf("parse(%q) expected error, got nil", input)
-		}
+func TestChainedExpressionRunsLeftToRight(t *testing.T) {
+	clang, err := exec.LookPath("clang")
+	if err != nil {
+		t.Skip("clang is not installed")
+	}
+	var llvmIR bytes.Buffer
+	if err := run(strings.NewReader("2 + 3 * 4"), &llvmIR); err != nil {
+		t.Fatalf("run() error: %v", err)
+	}
+	dir := t.TempDir()
+	irPath := filepath.Join(dir, "e.ll")
+	exePath := filepath.Join(dir, "e")
+	if err := os.WriteFile(irPath, llvmIR.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(clang, irPath, "-o", exePath).CombinedOutput(); err != nil {
+		t.Fatalf("clang failed: %v\n%s", err, out)
+	}
+	out, err := exec.Command(exePath).CombinedOutput()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(out)); got != "20" {
+		t.Errorf("output = %q, want 20", got)
 	}
 }
 

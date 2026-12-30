@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/llir/llvm/ir"
@@ -15,12 +13,6 @@ import (
 	"github.com/llir/llvm/ir/types"
 	"github.com/llir/llvm/ir/value"
 )
-
-type expression struct {
-	left  int32
-	op    byte
-	right int32
-}
 
 func main() {
 	if err := run(os.Stdin, os.Stdout); err != nil {
@@ -37,11 +29,11 @@ func run(r io.Reader, w io.Writer) error {
 			continue
 		}
 
-		expr, err := parse(line)
+		expression, err := Parse(line)
 		if err != nil {
 			return err
 		}
-		module, err := compile(expr)
+		module, err := compile(expression)
 		if err != nil {
 			return err
 		}
@@ -56,33 +48,7 @@ func run(r io.Reader, w io.Writer) error {
 	return errors.New("error: empty expression")
 }
 
-var exprRegex = regexp.MustCompile(`^\s*([+-]?\d+)\s*([+\-*/])\s*([+-]?\d+)\s*$`)
-
-func parse(line string) (expression, error) {
-	matches := exprRegex.FindStringSubmatch(line)
-	if matches == nil {
-		return expression{}, fmt.Errorf("error: expected \"integer op integer\", got %q", line)
-	}
-	left, err := parseInt32(matches[1])
-	if err != nil {
-		return expression{}, err
-	}
-	right, err := parseInt32(matches[3])
-	if err != nil {
-		return expression{}, err
-	}
-	return expression{left: left, op: matches[2][0], right: right}, nil
-}
-
-func parseInt32(input string) (int32, error) {
-	n, err := strconv.ParseInt(input, 10, 32)
-	if err != nil {
-		return 0, fmt.Errorf("error: invalid 32-bit signed integer %q", input)
-	}
-	return int32(n), nil
-}
-
-func compile(expr expression) (*ir.Module, error) {
+func compile(e Expression) (*ir.Module, error) {
 	module := ir.NewModule()
 
 	format := module.NewGlobalDef("format", constant.NewCharArrayFromString("%d\n\x00"))
@@ -93,21 +59,22 @@ func compile(expr expression) (*ir.Module, error) {
 
 	main := module.NewFunc("main", types.I32)
 	entry := main.NewBlock("main-block")
-	left := constant.NewInt(types.I32, int64(expr.left))
-	right := constant.NewInt(types.I32, int64(expr.right))
 
-	var result value.Value
-	switch expr.op {
-	case '+':
-		result = entry.NewAdd(left, right)
-	case '-':
-		result = entry.NewSub(left, right)
-	case '*':
-		result = entry.NewMul(left, right)
-	case '/':
-		result = entry.NewSDiv(left, right)
-	default:
-		return nil, fmt.Errorf("error: unsupported operator %q", expr.op)
+	var result value.Value = constant.NewInt(types.I32, int64(e.First))
+	for _, t := range e.Terms {
+		operand := constant.NewInt(types.I32, int64(t.Operand))
+		switch t.Op {
+		case '+':
+			result = entry.NewAdd(result, operand)
+		case '-':
+			result = entry.NewSub(result, operand)
+		case '*':
+			result = entry.NewMul(result, operand)
+		case '/':
+			result = entry.NewSDiv(result, operand)
+		default:
+			return nil, fmt.Errorf("error: unsupported operator %q", t.Op)
+		}
 	}
 
 	formatPtr := entry.NewGetElementPtr(
