@@ -20,7 +20,7 @@ $(BIN_DIR)/vm: cmd/vm/main.go go.mod go.sum | $(BIN_DIR)
 $(BIN_DIR)/jvm-compiler: cmd/jvm-compiler/main.go cmd/jvm-compiler/opcodes.go go.mod go.sum | $(BIN_DIR)
 	go build -o $@ ./cmd/jvm-compiler
 
-$(BIN_DIR)/llvm-compiler: cmd/llvm-compiler/main.go go.mod go.sum | $(BIN_DIR)
+$(BIN_DIR)/llvm-compiler: $(filter-out %_test.go,$(wildcard cmd/llvm-compiler/*.go)) go.mod go.sum | $(BIN_DIR)
 	go build -o $@ ./cmd/llvm-compiler
 
 clean:

@@ -4,7 +4,7 @@ https://nurkiewicz.com/categories/writing-compiler/
 
 ## JVM compiler
 
-`jvm-compiler` accepts the same `integer operator integer` language as the
+`jvm-compiler` accepts the same `integer (operator integer)*` language, evaluated left to right without operator precedence, as the
 custom-IR compiler and writes a Java 8 class file to standard output. The
 generated class is `com.nurkiewicz.PL0` and uses JVM integer push and
 arithmetic instructions before calling `System.out.println(int)`. Its class
@@ -38,7 +38,7 @@ java -cp . HostApplication
 
 ## LLVM compiler
 
-`llvm-compiler` accepts the same `integer operator integer` language and emits
+`llvm-compiler` accepts the same `integer (operator integer)*` language, evaluated left to right without operator precedence, and emits
 textual LLVM IR. The generated module exposes a native `main` function and
 prints the result with `printf`.
 
@@ -48,7 +48,7 @@ executable:
 ```bash
 make llvm-compiler
 echo "40 + 2" | ./bin/llvm-compiler > expression.ll
-clang expression.ll -o expression
+clang -Wno-override-module expression.ll -o expression
 ./expression
 # 42
 ```
